@@ -1,7 +1,9 @@
 // Run with: node tests/check.js
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const src = ['data', 'logic'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
-new Function('assert', src + `
+const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+const src = ['data', 'logic', 'samples'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
+new Function(src + '\n' + app); // the scripts share one scope, so this fails if two declare the same name
+new Function('assert', 'app', src + `
   assert.equal(COURSES.length, 24); assert.equal(HIRE.length, 14); assert.equal(SERVICES.length, 8);
   assert.equal(PRODUCTS.length + product('gift-voucher').options.length - 1, 99);
   assert.equal(new Set(PRODUCTS.map(p => p.slug)).size, PRODUCTS.length);
@@ -25,5 +27,11 @@ new Function('assert', src + `
   for (let i = 0; i < 366; i++) { const d = new Date(2027, 0, 1 + i), ev = sampleEvents(d); assert(ev.length === 20 && ev.every(e => e.start >= d), String(d)); }
   for (const [q, name] of [['nitrox', 'Enriched Air (Nitrox)'], ['try dive', 'Scuba Experience'], ['DSD', 'Discover Scuba Diving'], ['first aid', 'Emergency First Responder']]) assert(search(q)[0][1].some(r => r[0] === name), q);
   assert(search('stab jacket').some(g => g[0] === 'Shop'));
-`)(assert);
+
+  // Every photo on the site has a sample picture.
+  const literal = [...app.matchAll(/photo\\(\\d+, \\d+, '([^']+)'(?:, undefined, '[^']+')?\\)/g)].map(m => m[1]);
+  assert.equal(literal.length, 10);
+  const art = [...literal, ...[COURSES, SITES, TRIPS, ARTICLES].flat().map(x => x.photo), ...DEPARTMENTS.map(d => d.slug), ...PRODUCTS.flatMap(p => [p.name, 'detail:' + p.name, 'held:' + p.name]), ...TEAM.flatMap(t => t[2]).map(n => 'face:' + n)];
+  for (const key of art) { const svg = sampleArt(key); assert(svg && !/undefined|NaN/.test(svg), key); }
+`)(assert, app);
 console.log('All checks passed');
